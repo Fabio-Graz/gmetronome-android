@@ -31,8 +31,8 @@ pulseaudio_opt = get_option('pulseaudio')
 alsa_dep = dependency('alsa', required: alsa_opt)
 have_alsa = alsa_dep.found()
 
-oss_header = cpp_compiler = meson.get_compiler('cpp')
-have_oss = oss_header.has_header('sys/soundcard.h', required: oss_opt)
+cpp_compiler = meson.get_compiler('cpp')
+have_oss = cpp_compiler.has_header('sys/soundcard.h', required: oss_opt)
 
 pulseaudio_dep = dependency('libpulse-simple', required: pulseaudio_opt)
 have_pulseaudio = pulseaudio_dep.found()
@@ -62,19 +62,26 @@ conf.set_quoted('GETTEXT_PACKAGE', 'gmetronome')
 conf.set_quoted('PGRM_LOCALEDIR',
   get_option('prefix') / get_option('datadir') / 'locale')
 
-conf.set('HAVE_ALSA', have_alsa ? 1 : false)
-conf.set('HAVE_OSS', have_oss ? 1 : false)
-conf.set('HAVE_PULSEAUDIO', have_pulseaudio ? 1 : false)
+if have_alsa
+  conf.set('HAVE_ALSA', 1)
+endif
+if have_oss
+  conf.set('HAVE_OSS', 1)
+endif
+if have_pulseaudio
+  conf.set('HAVE_PULSEAUDIO', 1)
+endif
 
-conf.set('HAVE_CPP_LIB_TO_CHARS',
-  cpp_compiler.compiles('''
+if cpp_compiler.compiles('''
     #include <charconv>
     int main() {
       const char* s = "3.14"; double v;
       std::from_chars(s, s + 4, v);
       return 0;
     }
-  ''') ? 1 : false)
+  ''')
+  conf.set('HAVE_CPP_LIB_TO_CHARS', 1)
+endif
 
 if host_machine.endian() == 'big'
   conf.set('WORDS_BIGENDIAN', 1)
@@ -86,19 +93,40 @@ configure_file(output: 'config.h', configuration: conf)
 
 gschema_conf = configuration_data()
 gschema_conf.set('GSCHEMAXML_DEFAULT_AUDIO_BACKEND', '\'' + default_audio_backend + '\'')
-gschema_conf.set('GSCHEMAXML_ALSA_BEGIN',       have_alsa       ? '' : '<!--')
-gschema_conf.set('GSCHEMAXML_ALSA_END',         have_alsa       ? '' : '-->')
-gschema_conf.set('GSCHEMAXML_OSS_BEGIN',        have_oss        ? '' : '<!--')
-gschema_conf.set('GSCHEMAXML_OSS_END',          have_oss        ? '' : '-->')
-gschema_conf.set('GSCHEMAXML_PULSEAUDIO_BEGIN', have_pulseaudio ? '' : '<!--')
-gschema_conf.set('GSCHEMAXML_PULSEAUDIO_END',   have_pulseaudio ? '' : '-->')
+if have_alsa
+  gschema_conf.set('GSCHEMAXML_ALSA_BEGIN', '')
+  gschema_conf.set('GSCHEMAXML_ALSA_END', '')
+else
+  gschema_conf.set('GSCHEMAXML_ALSA_BEGIN', '<!--')
+  gschema_conf.set('GSCHEMAXML_ALSA_END', '-->')
+endif
+
+if have_oss
+  gschema_conf.set('GSCHEMAXML_OSS_BEGIN', '')
+  gschema_conf.set('GSCHEMAXML_OSS_END', '')
+else
+  gschema_conf.set('GSCHEMAXML_OSS_BEGIN', '<!--')
+  gschema_conf.set('GSCHEMAXML_OSS_END', '-->')
+endif
+
+if have_pulseaudio
+  gschema_conf.set('GSCHEMAXML_PULSEAUDIO_BEGIN', '')
+  gschema_conf.set('GSCHEMAXML_PULSEAUDIO_END', '')
+else
+  gschema_conf.set('GSCHEMAXML_PULSEAUDIO_BEGIN', '<!--')
+  gschema_conf.set('GSCHEMAXML_PULSEAUDIO_END', '-->')
+endif
 
 # --- gresource template substitutions ---------------------------------------
 
 xmllint = find_program('xmllint', required: false)
 gresource_conf = configuration_data()
 gresource_conf.set('PACKAGE_ID_PATH', package_id_path)
-gresource_conf.set('XML_STRIPBLANKS', xmllint.found() ? 'xml-stripblanks' : '')
+if xmllint.found()
+  gresource_conf.set('XML_STRIPBLANKS', 'xml-stripblanks')
+else
+  gresource_conf.set('XML_STRIPBLANKS', '')
+endif
 
 # --- Subdirs ----------------------------------------------------------------
 
