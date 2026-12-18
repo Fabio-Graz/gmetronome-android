@@ -277,4 +277,103 @@ remains untouched.
         the GTK4 Android backend, and evaluate the audio backend rewrite.
 \end{itemize}
 
+% ============================================================================
+\section{Session 2026-12-18 (continued) --- Phase 0 Spike Planning}
+% ============================================================================
+
+\subsection{Decision: do the gtkmm4 spike before the AppCore refactor}
+
+After completing the Meson build migration (Step~1), the next planned step
+was to introduce an \texttt{AppCore} seam: extract the UI-agnostic
+application logic from \texttt{Application} so that a future Android UI
+(gtkmm4 or native) can drive the same core.
+
+However, it was recognised that the \emph{shape} of \texttt{AppCore}
+depends on which UI path is taken:
+
+\begin{itemize}[leftmargin=1.5em]
+  \item If gtkmm4 works on Android (Path Two), \texttt{AppCore} is driven
+        by a gtkmm4 \texttt{Application} --- same \texttt{sigc::signal}
+        model, same \texttt{Gio::Settings}, same \texttt{Gio::Action}
+        layer.
+  \item If gtkmm4 does \emph{not} work on Android (Path Three, native
+        Android UI), \texttt{AppCore} would be driven by a Kotlin/Java UI
+        via JNI --- the signals would need to cross the JNI boundary,
+        \texttt{Gio::Settings} might be replaced by Android
+        \texttt{SharedPreferences}, and \texttt{Gio::Action} would be
+        replaced by Android's own state management.
+\end{itemize}
+
+Designing the seam for the wrong consumer would be costly. The spike is
+cheap; the refactor is not. Therefore the decision was made to \textbf{do
+the gtkmm4 spike first}, before the \texttt{AppCore} refactor.
+
+\subsection{What the spike must verify}
+
+The spike is not merely ``does gtkmm4 compile''. It is a minimal
+end-to-end verification of the riskiest assumptions:
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{Can gtkmm4 be built for Android at all?} Is there a
+        working gtkmm4 recipe for \texttt{gtk-android-builder} (or a Meson
+        cross-file that builds it against the GTK4 Android sysroot)? This
+        is the single biggest unknown. If gtkmm4 has no Android build
+        path, Path Two is dead on arrival.
+  \item \textbf{Does a minimal gtkmm4 app run on Android?} A window with
+        a label and a button, packaged as an APK, launched on a
+        device/emulator. This verifies the GTK4 Android backend and the
+        gtkmm4 bindings actually work together at runtime.
+  \item \textbf{Does it handle the basics GMetronome depends on?} Touch
+        input, a \texttt{Gtk::DrawingArea} (for the pendulum and LCD),
+        and a \texttt{Gio::Settings} read/write.
+\end{enumerate}
+
+\subsection{What the spike does not need}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item It does not need GMetronome's code. A standalone minimal gtkmm4
+        app is enough.
+  \item It does not need audio. That is a separate risk (Phase~3) and is
+        independent of the UI path.
+  \item It does not need to be pretty. It needs to \emph{run}.
+\end{itemize}
+
+\subsection{Interpreting the result}
+
+The outcome is not binary:
+
+\begin{itemize}[leftmargin=1.5em]
+  \item gtkmm4 builds and runs cleanly $\rightarrow$ Path Two, proceed
+        with the \texttt{AppCore} refactor as designed.
+  \item gtkmm4 builds but has runtime issues (e.g.\ no touch, broken
+        drawing) $\rightarrow$ Path Two with workarounds, or a partial
+        Path Three.
+  \item gtkmm4 does not build for Android at all $\rightarrow$ Path Three
+        (native Android UI).
+\end{itemize}
+
+The middle case is the tricky one, which is why the spike tests touch,
+\texttt{DrawingArea} and \texttt{Gio::Settings} rather than just
+``hello world''.
+
+\subsection{Proposed order}
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item Spike: minimal gtkmm4 app on Android via
+        \texttt{gtk-android-builder}. Document the result in this journal.
+  \item Decision point: based on the spike, confirm Path Two or pivot to
+        Path Three.
+  \item Then the \texttt{AppCore} refactor, designed for the confirmed UI
+        path.
+  \item Then the rest of the plan (audio backend, lifecycle, etc.).
+\end{enumerate}
+
+\subsection{Caveat}
+
+The spike requires setting up the Android toolchain (NDK,
+\texttt{gtk-android-builder}, an emulator or device). That is environment
+work, not code work --- it may take a while and may hit its own snags
+(SDK versions, sysroot availability, etc.). It is worth doing, but it is a
+different kind of session than the code refactors done so far.
+
 \end{document}
