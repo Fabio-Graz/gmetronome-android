@@ -1,0 +1,13 @@
+option('alsa', type: 'feature', value: 'auto',
+  description: 'Enable ALSA audio backend')
+
+option('oss', type: 'feature', value: 'auto',
+  description: 'Enable OSS audio backend')
+
+option('pulseaudio', type: 'feature', value: 'auto',
+  description: 'Enable PulseAudio audio backend')
+
+option('default_audio_backend', type: 'combo',
+  choices: ['auto', 'none', 'alsa', 'oss', 'pulseaudio'],
+  value: 'auto',
+  description: 'Default audio backend')
