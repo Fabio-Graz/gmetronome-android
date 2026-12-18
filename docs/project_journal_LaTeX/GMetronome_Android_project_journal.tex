@@ -1,0 +1,280 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{parskip}
+\usepackage{listings}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    pdftitle={GMetronome Android Port: Project Journal}
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\normalsize\itshape}{\thesubsubsection}{0.8em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small GMetronome Android Port}
+\fancyhead[R]{\small Project Journal}
+\fancyfoot[C]{\thepage}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  keepspaces=true
+}
+
+\title{\textbf{GMetronome Android Port}\\[0.3em]
+\large Project Journal}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\noindent
+This journal records the work done on porting GMetronome to Android.
+Each session is documented in its own section, dated and timestamped, so
+that the document can be extended with new sections as the project
+progresses. The companion document
+\texttt{GMetronome\_Android\_project\_plan.tex} contains the overall
+analysis and porting plan; this journal records the concrete steps taken.
+
+\tableofcontents
+
+% ============================================================================
+\section{Session 2026-12-18 --- Build System Migration (Step 1)}
+% ============================================================================
+
+\subsection{Session goal}
+
+The goal of this session was to begin the porting work by establishing a
+second, parallel build system based on Meson, without disturbing the
+existing Autotools build. This corresponds to Phase~1 of the porting plan
+(build system migration) and is a prerequisite for using
+\texttt{gtk-android-builder}, which requires Meson.
+
+\subsection{Context analysis}
+
+Before writing any build files, the project structure was analysed and the
+following files were loaded into the working context:
+
+\begin{itemize}[leftmargin=1.5em]
+  \item Build files: \texttt{configure.ac}, \texttt{Makefile.am},
+        \texttt{src/Makefile.am}, \texttt{data/Makefile.am},
+        \texttt{autogen.sh}, \texttt{meson\_options.txt}.
+  \item Entry point and application core: \texttt{src/main.cpp},
+        \texttt{src/Application.h/.cpp}, \texttt{src/Action.h/.cpp},
+        \texttt{src/Message.h}, \texttt{src/Error.h}.
+  \item Audio subsystem: \texttt{src/Audio.h/.cpp},
+        \texttt{src/AudioBackend.h}, \texttt{src/Synthesizer.h/.cpp},
+        \texttt{src/Ticker.h/.cpp}.
+  \item UI layer: \texttt{src/MainWindow.h/.cpp},
+        \texttt{src/SettingsDialog.h/.cpp}, \texttt{src/LCD.h},
+        \texttt{src/Pendulum.h}, \texttt{src/AccentButtonGrid.h}.
+  \item Domain model: \texttt{src/Meter.h}, \texttt{src/Profile.h},
+        \texttt{src/Settings.h/.cpp}.
+  \item Profile persistence: \texttt{src/ProfileIOBase.h},
+        \texttt{src/ProfileManager.cpp}, \texttt{src/ProfileIOLocalXml.cpp}.
+  \item Templates and resources:
+        \texttt{data/org.gnome.gitlab.dqpb.GMetronome.gschema.xml.in},
+        \texttt{data/org.gnome.gitlab.dqpb.GMetronome.desktop.in.in},
+        \texttt{data/org.gnome.gitlab.dqpb.GMetronome.metainfo.xml.in.in},
+        \texttt{src/resources/org.gnome.gitlab.dqpb.GMetronome.gresource.xml.in}.
+  \item i18n: \texttt{po/LINGUAS}, \texttt{po/POTFILES.in},
+        \texttt{po/Makevars}.
+  \item Packaging: \texttt{flatpak/org.gnome.gitlab.dqpb.GMetronome.yml}.
+\end{itemize}
+
+\subsection{Dependency and portability audit}
+
+A dependency audit was carried out based on \texttt{configure.ac} and
+\texttt{src/Makefile.am}. The main findings:
+
+\begin{itemize}[leftmargin=1.5em]
+  \item The project requires C++17 and GTK~3.24 / gtkmm~3.24.
+  \item Audio backends are selected at configure time via
+        \texttt{HAVE\_ALSA}, \texttt{HAVE\_OSS}, \texttt{HAVE\_PULSEAUDIO}.
+  \item The audio abstraction (\texttt{audio::Backend}) is already clean
+        and portable; the Linux-specific parts are the backend
+        implementations (\texttt{PulseAudio.cpp}, \texttt{Alsa.cpp},
+        \texttt{Oss.cpp}).
+  \item The synthesizer and the tempo/meter logic are pure C++ and
+        portable.
+  \item The UI layer is the main non-portable part (gtkmm~3.24).
+\end{itemize}
+
+The audit confirmed the plan's assumptions and identified the audio
+threading model (blocking \texttt{write()} in \texttt{Ticker}) as the main
+design decision to resolve in Phase~3.
+
+\subsection{Design decisions}
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{One codebase, two build targets.} The Meson build is added
+        alongside Autotools; the existing \texttt{configure.ac} and
+        \texttt{Makefile.am} files are left untouched. Both builds coexist.
+  \item \textbf{Platform options mirror \texttt{configure.ac}.} The Meson
+        options \texttt{alsa}, \texttt{oss}, \texttt{pulseaudio} and
+        \texttt{default\_audio\_backend} reproduce the Autotools
+        \texttt{--with-*} switches and the same \texttt{HAVE\_*} macros, so
+        the C++ sources compile unchanged.
+  \item \textbf{Generated \texttt{config.h}.} Meson generates
+        \texttt{config.h} via \texttt{configure\_file()}, defining the same
+        macros the code uses (\texttt{PACKAGE\_ID},
+        \texttt{PACKAGE\_ID\_PATH}, \texttt{PACKAGE\_NAME},
+        \texttt{PACKAGE\_VERSION}, \texttt{VERSION},
+        \texttt{GETTEXT\_PACKAGE}, \texttt{PGRM\_LOCALEDIR},
+        \texttt{PACKAGE\_URL}, \texttt{PACKAGE\_BUGREPORT},
+        \texttt{HAVE\_ALSA}, \texttt{HAVE\_OSS},
+        \texttt{HAVE\_PULSEAUDIO}, \texttt{HAVE\_CPP\_LIB\_TO\_CHARS},
+        \texttt{WORDS\_BIGENDIAN}).
+  \item \textbf{Template substitution.} The gschema, gresource, desktop and
+        metainfo templates are processed with \texttt{configure\_file()},
+        reproducing the substitutions done by \texttt{configure.ac}.
+  \item \textbf{No post-install script yet.} The
+        \texttt{meson.add\_install\_script('meson\_post\_install.py')} line
+        was removed for now; the schema compilation and icon cache refresh
+        can be run manually after \texttt{ninja install} and a proper
+        post-install script can be added later.
+\end{enumerate}
+
+\subsection{Files created}
+
+The following new files were created:
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \texttt{meson.build} --- top-level project definition, dependency
+        lookups, audio backend options, \texttt{config.h} generation,
+        template substitutions, subdirs.
+  \item \texttt{meson\_options.txt} --- the four audio backend options.
+  \item \texttt{src/meson.build} --- source list, gresource compilation,
+        executable target.
+  \item \texttt{data/meson.build} --- desktop file, metainfo, icons,
+        gschema.
+  \item \texttt{po/meson.build} --- \texttt{i18n.gettext()}.
+\end{itemize}
+
+\subsection{Errors encountered and solutions}
+
+The build was brought up iteratively. The following errors were encountered
+and resolved:
+
+\subsubsection*{1. Meson and Ninja not installed}
+
+\texttt{meson} and \texttt{ninja} were not installed on the system. They
+were installed via the distribution package manager
+(\texttt{sudo apt install ninja-build meson}).
+
+\subsubsection*{2. Double quotes in \texttt{meson.build}}
+
+Meson does not allow double-quoted strings. The line
+
+\begin{lstlisting}
+gschema_conf.set('GSCHEMAXML_DEFAULT_AUDIO_BACKEND', "'" + default_audio_backend + "'")
+\end{lstlisting}
+
+was changed to use single quotes with escaped inner quotes:
+
+\begin{lstlisting}
+gschema_conf.set('GSCHEMAXML_DEFAULT_AUDIO_BACKEND', '\'' + default_audio_backend + '\'')
+\end{lstlisting}
+
+\subsubsection*{3. Ternary operator not supported}
+
+Meson does not support the ternary \texttt{? :} operator. All occurrences
+were replaced with \texttt{if}/\texttt{else} blocks. A typo in the
+compiler variable assignment
+(\texttt{oss\_header = cpp\_compiler = meson.get\_compiler('cpp')}) was
+also fixed to a plain assignment.
+
+\subsubsection*{4. Unknown options}
+
+\texttt{get\_option('alsa')} etc.\ failed because the options were not
+declared. A \texttt{meson\_options.txt} file was added declaring the four
+options.
+
+\subsubsection*{5. gresource template filename}
+
+The \texttt{configure\_file()} input pointed at
+\texttt{resources/org.gnome.gitlab.dqpb.GMetronome.gresource.xml}, but the
+actual template is named \texttt{...gresource.xml.in}. The input was
+corrected to the \texttt{.in} name.
+
+\subsubsection*{6. Missing \texttt{meson\_post\_install.py}}
+
+The \texttt{add\_install\_script} call referenced a script that did not
+exist. The line was removed for now (see design decisions).
+
+\subsubsection*{7. Missing template variables}
+
+Two warnings indicated that some template variables were not present in
+the configuration data:
+\begin{itemize}[leftmargin=1.5em]
+  \item \texttt{PACKAGE\_BUGREPORT} and \texttt{PACKAGE\_URL} for the
+        metainfo template;
+  \item \texttt{GETTEXT\_PACKAGE}, \texttt{PACKAGE\_ID} and
+        \texttt{PACKAGE\_ID\_PATH} for the gschema template.
+\end{itemize}
+The missing variables were added to the respective
+\texttt{configuration\_data()} objects.
+
+\subsubsection*{8. \texttt{config.h} not found}
+
+After the build system started compiling the C++ sources, the compiler
+reported that \texttt{config.h} was not found. Two causes were identified:
+\begin{itemize}[leftmargin=1.5em]
+  \item \texttt{HAVE\_CONFIG\_H} was not defined, so the
+        \texttt{\#include <config.h>} was skipped. Fixed by adding
+        \texttt{-DHAVE\_CONFIG\_H} to the executable's \texttt{cpp\_args}.
+  \item \texttt{VERSION} was missing from \texttt{config.h}. Fixed by
+        adding \texttt{conf.set\_quoted('VERSION', meson.project\_version())}.
+\end{itemize}
+
+\subsubsection*{9. \texttt{config.h} include path}
+
+Once \texttt{HAVE\_CONFIG\_H} was defined, the compiler still could not
+find \texttt{config.h}, because it is generated in the build root while
+the include path only covered \texttt{src/}. The
+\texttt{include\_directories} of the executable was changed from
+\texttt{include\_directories('.')} to
+\texttt{include\_directories('.', '..')}, adding the project root.
+
+\subsection{Result}
+
+After the fixes above, \texttt{meson setup build} and
+\texttt{ninja -C build} completed successfully: all 45 targets were built
+and the executable \texttt{build/src/gmetronome} was linked. The Meson
+build now reproduces the existing Linux target, and the Autotools build
+remains untouched.
+
+\subsection{Next steps}
+
+\begin{itemize}[leftmargin=1.5em]
+  \item Verify that the Meson-built binary behaves identically to the
+        Autotools-built one (run it, check audio, profiles, settings).
+  \item Add a proper \texttt{meson\_post\_install.py} script to compile
+        the GSettings schema and refresh the icon cache on install.
+  \item Consider adding a \texttt{meson\_options.txt} option for the
+        platform (Linux / Android) as the first step towards the Android
+        target.
+  \item Proceed with Phase~0 of the plan: verify that gtkmm~4 can run on
+        the GTK4 Android backend, and evaluate the audio backend rewrite.
+\end{itemize}
+
+\end{document}
