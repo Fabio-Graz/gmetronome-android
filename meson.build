@@ -85,7 +85,7 @@ configure_file(output: 'config.h', configuration: conf)
 # --- gschema template substitutions -----------------------------------------
 
 gschema_conf = configuration_data()
-gschema_conf.set('GSCHEMAXML_DEFAULT_AUDIO_BACKEND', "'" + default_audio_backend + "'")
+gschema_conf.set('GSCHEMAXML_DEFAULT_AUDIO_BACKEND', '\'' + default_audio_backend + '\'')
 gschema_conf.set('GSCHEMAXML_ALSA_BEGIN',       have_alsa       ? '' : '<!--')
 gschema_conf.set('GSCHEMAXML_ALSA_END',         have_alsa       ? '' : '-->')
 gschema_conf.set('GSCHEMAXML_OSS_BEGIN',        have_oss        ? '' : '<!--')
