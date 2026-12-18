@@ -376,4 +376,124 @@ work, not code work --- it may take a while and may hit its own snags
 (SDK versions, sysroot availability, etc.). It is worth doing, but it is a
 different kind of session than the code refactors done so far.
 
+% ============================================================================
+\section{Session 2026-12-18 (continued) --- Spike Environment Setup}
+% ============================================================================
+
+\subsection{Locating the tool}
+
+The tool referenced in the plan as \texttt{gtk-android-builder} was located
+at \url{https://github.com/sp1ritCS/gtk-android-builder}. The repository is
+named \texttt{gtk-android-builder}, but the actual command it provides is
+called \texttt{pixiewood} (the project's codename). This explains the
+earlier \texttt{gtk-android-builder: command not found} error: the command
+name is different from the repository name.
+
+The repository is actively maintained (last commit December 2026) and is
+licensed under GPL-3.0.
+
+\subsection{Installation}
+
+The README lists Debian/Ubuntu dependencies and four installation methods.
+The dependencies were installed via \texttt{apt-get}:
+
+\begin{itemize}[leftmargin=1.5em]
+  \item Perl modules: \texttt{libglib-perl},
+        \texttt{libglib-object-introspection-perl},
+        \texttt{libipc-run-perl}, \texttt{libjson-perl},
+        \texttt{libset-scalar-perl}, \texttt{libxml-libxml-perl},
+        \texttt{libxml-libxslt-perl}.
+  \item AppStream introspection: \texttt{gir1.2-appstream}.
+  \item Java 17: \texttt{openjdk-17-jdk} (required by the bundled
+        \texttt{Svg2Avd} tool).
+  \item Build tools: \texttt{build-essential}, \texttt{glslc},
+        \texttt{gobject-introspection}, \texttt{libglib2.0-dev-bin},
+        \texttt{libxml2-utils}, \texttt{meson}, \texttt{ninja-build},
+        \texttt{sassc}.
+\end{itemize}
+
+The repository was cloned with \texttt{git clone}. The README's suggested
+install command (\texttt{make prefix=\$HOME/.local/ install}) initially
+failed with \emph{``No rule to make target 'install'\,''}, but this was
+traced to running the command from the wrong directory (the parent of the
+clone, not the clone itself). The \texttt{Makefile} does define an
+\texttt{install} target.
+
+The simplest working install method was the symlink approach suggested by
+the README: the \texttt{pixiewood} script (a Perl script) was symlinked
+into \texttt{\$HOME/.local/bin}, which is already on \texttt{PATH}.
+\texttt{which pixiewood} now resolves to
+\texttt{/home/fabio/.local/bin/pixiewood}, and \texttt{pixiewood --help}
+prints usage.
+
+A harmless Perl warning (\emph{``for my (...) is experimental''}) is
+printed on startup; it does not affect functionality.
+
+\subsection{The \texttt{pixiewood} interface}
+
+The \texttt{--help} output reveals the tool's interface:
+
+\begin{itemize}[leftmargin=1.5em]
+  \item Global options: \texttt{-C, --change-dir <DIR>} (project source
+        root), \texttt{-v, --verbose}, \texttt{--help}, \texttt{-V,
+        --version}.
+  \item \texttt{prepare [options] <manifest>} --- patches subprojects and
+        configures build directories. Options include \texttt{--release},
+        \texttt{-a, --android-studio-dir <DIR>}, \texttt{-s, --sdk <DIR>},
+        \texttt{-t, --toolchain <DIR>} (the NDK), and \texttt{--meson
+        <EXECUTABLE>}.
+  \item \texttt{generate} --- generates the Android application skeleton
+        from the manifest.
+  \item \texttt{build [--skip-gradle]} --- builds the project and wraps it
+        into an Android package.
+\end{itemize}
+
+\subsection{Prerequisites identified}
+
+The README and the \texttt{--help} output make the following prerequisites
+explicit:
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item \textbf{A forked Meson $\geq$ 1.9.} The README states that the
+        application's \texttt{executable()} target must set the
+        \texttt{android\_exe\_type: 'application'} kwarg, which requires
+        Meson 1.9 or later. The \texttt{--meson} option of
+        \texttt{pixiewood prepare} is used to point at a forked Meson. The
+        standard Meson (1.3.2 on the development machine) is not
+        sufficient. The README does not link the fork directly; it must be
+        located separately (e.g.\ via the repository's issues or the GTK
+        Android merge request it references).
+  \item \textbf{A pixiewood manifest.} \texttt{pixiewood prepare} takes a
+        manifest in a specific XML format (the ``Pixiewood Format''),
+        which references an AppStream metainfo file, a theme, an icon, the
+        dependencies, and the build target name and architectures.
+  \item \textbf{An Android SDK and NDK.} \texttt{pixiewood prepare} needs
+        the SDK (\texttt{-s}) and NDK (\texttt{-t}) paths, or the Android
+        Studio directory (\texttt{-a}).
+  \item \textbf{Java $\geq$ 17} (already installed).
+\end{enumerate}
+
+\subsection{Current state of the Android SDK/NDK}
+
+The Android SDK is present at \texttt{\$HOME/Android/Sdk} (installed via
+Android Studio), containing \texttt{build-tools}, \texttt{emulator},
+\texttt{platforms}, \texttt{platform-tools}, \texttt{system-images}, and
+other components. However, the \textbf{NDK is not installed}:
+\texttt{\$HOME/Android/Sdk/ndk} does not exist. The NDK must be installed
+via Android Studio's SDK Manager (SDK Tools $\rightarrow$ NDK (Side by
+side)) before \texttt{pixiewood prepare} can be run.
+
+\subsection{Next steps}
+
+\begin{enumerate}[leftmargin=1.5em]
+  \item Install the Android NDK via Android Studio's SDK Manager.
+  \item Locate the forked Meson $\geq$ 1.9 (check the pixiewood repository's
+        issues and the GTK Android merge request).
+  \item Adapt the spike: add \texttt{android\_exe\_type: 'application'} to
+        \texttt{spike/gtkmm4-android/meson.build}, write a pixiewood
+        manifest, and add a minimal AppStream metainfo and icon.
+  \item Run \texttt{pixiewood prepare}, \texttt{generate}, and
+        \texttt{build}, and record the outcome.
+\end{enumerate}
+
 \end{document}
