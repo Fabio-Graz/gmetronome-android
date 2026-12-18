@@ -1,0 +1,247 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{parskip}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue!60!black,
+    urlcolor=blue!60!black,
+    pdftitle={Porting GMetronome to Android: Initial Analysis and Plan}
+}
+
+\titleformat{\section}{\large\bfseries}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.8em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small GMetronome Android Port}
+\fancyhead[R]{\small Initial Analysis \& Plan}
+\fancyfoot[C]{\thepage}
+
+\title{\textbf{Porting GMetronome to Android}\\[0.3em]
+\large Initial Analysis and Porting Plan}
+\author{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Context}
+
+GMetronome is a metronome application written in C++ and based on gtkmm for its
+GUI. It is currently developed and used on Linux (the author's system is Linux
+Mint). The source repository has been cloned locally. This document reports an
+initial technical analysis of porting the application to Android and proposes a
+porting plan. The primary option is \emph{Path One: rewriting the UI layer with
+GTK4 + gtkmm4}; \emph{Path Two (fallback): abandoning GTK and rewriting the UI with the
+native Android UI} is described briefly as a fallback.
+
+\section{Initial Analysis}
+
+Porting GMetronome to Android is assessed as technically feasible, but not a simple
+``change the build configuration and it will work'' task. The core difficulty
+lies in the fact that GMetronome is based on \textbf{GTK3 + gtkmm 3.24}, while
+GTK's official Android backend only exists in the \textbf{GTK 4.18+} era, and
+gtkmm 3.x itself has no official Android support.
+
+\subsection{Feasible Aspects}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item GMetronome is written in C++, and the Android NDK natively supports
+          C++ compilation.
+    \item GTK 4.18 introduced an experimental Android backend, and the community
+          tool \texttt{gtk-android-builder} (pixiewood) can package GTK
+          applications into APKs.
+    \item Real cases exist: applications like Tuba have successfully run on
+          Android using the GTK Android backend.
+\end{itemize}
+
+\subsection{Core Obstacles}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item \textbf{GTK version mismatch:} GMetronome depends on GTK 3.24 and
+          gtkmm 3.24, while the Android backend is a GTK4 feature. GTK3 has no
+          official Android backend.
+    \item \textbf{gtkmm is not directly available:} Even if GTK4's Android
+          backend is used, gtkmm 4 still lacks official Android support. The
+          gtkmm4 packages seen in Termux are for Termux-X11 environments, not
+          native Android APKs.
+    \item \textbf{Audio backend needs to be rewritten:} GMetronome's audio
+          support is built around Linux audio frameworks such as PulseAudio,
+          ALSA, and OSS, and Android requires a completely different audio output
+          path (AAudio/OpenSL ES).
+    \item \textbf{Accessibility is currently unusable:} GTK's Android backend
+          has not yet bridged the accessibility tree, and TalkBack cannot
+          recognize any controls.
+\end{itemize}
+
+\subsection{Viable Paths}
+
+Three paths were identified, ordered by feasibility.
+
+\paragraph{Path One: Run GMetronome in Termux + X11.}
+Lowest cost, but not a true port. Termux provides a Linux-like environment, and
+the Termux-X11 repository already has gtkmm4 packages. GMetronome can be
+compiled in Termux and run through X11 forwarding. The essence of this approach
+is ``running the Linux version on Android'', not a native Android application,
+but the functionality is complete and the code requires almost no modifications.
+
+\paragraph{Path Two: Rewrite the UI layer with GTK4 + gtkmm4.}
+Medium cost. For a true native APK, the following steps are required:
+\begin{enumerate}[leftmargin=1.5em]
+    \item Port GMetronome's UI code from gtkmm 3.24 to gtkmm 4.
+    \item Use the \texttt{gtk-android-builder} (pixiewood) tool to build the
+          APK.
+    \item Rewrite the audio backend to Android's AAudio or OpenSL ES.
+    \item Handle Android lifecycle, permissions, and other issues.
+\end{enumerate}
+The prerequisite for this path is that gtkmm 4 must be able to run on the GTK4
+Android backend. Currently, gtkmm 4's Android support status is unclear, and
+some adaptation work may be needed.
+
+\paragraph{Path Three: Abandon GTK and rewrite the UI with the native Android UI.}
+Highest cost, best result. Keep GMetronome's core logic (tempo calculation,
+accent patterns, training functions, synthesizer) as C++ code, and rewrite the
+UI layer using Android's native UI framework (Java/Kotlin + JNI). This path
+requires the most work, but produces the best user experience, supports
+accessibility, and integrates best with the system.
+
+\subsection{Key Technical Points}
+
+\paragraph{Audio is the biggest hidden pitfall.}
+GMetronome's built-in synthesizer and audio output depend on Linux audio
+frameworks. On Android, one needs to:
+\begin{itemize}[leftmargin=1.5em]
+    \item Use AAudio (Android 8.0+) or OpenSL ES for low-latency audio output;
+    \item Or use Oboe (Google's recommendation) to abstract audio I/O;
+    \item The synthesizer logic can be retained, but the output path must be
+          completely rewritten.
+\end{itemize}
+
+\paragraph{The build system needs to be restructured.}
+GMetronome uses autotools (\texttt{./configure \&\& make}), while pixiewood
+requires Meson and a specific \texttt{android\_exe\_type: 'application'} target.
+The build system must either be ported to Meson or an alternative packaging
+method must be found.
+
+\paragraph{Accessibility is a hard flaw.}
+If visually impaired users are a concern, the current GTK Android backend is
+basically unusable---TalkBack can only see one SurfaceView and cannot access any
+GTK controls.
+
+\section{Porting Plan}
+
+\subsection{Primary Option: Path Two (GTK4 + gtkmm4)}
+
+This is the main plan. It preserves the gtkmm programming model and the
+existing C++ codebase as far as possible, while producing a native Android APK.
+
+\subsubsection{Phase 0: Feasibility Verification}
+
+Before committing to the full port, a minimal feasibility verification must be
+carried out:
+\begin{enumerate}[leftmargin=1.5em]
+    \item Clone the GMetronome repository and confirm the exact versions of
+          GTK/gtkmm it depends on.
+    \item In Termux, try compiling and running GMetronome (using Termux-X11) to
+          verify that the audio and UI logic work properly.
+    \item Use \texttt{gtk-android-builder} to package a minimal GTK4 + gtkmm4
+          test application and confirm that gtkmm4 can run on the Android
+          backend.
+    \item Evaluate the workload of audio backend rewriting, which is the part
+          that requires the most code changes.
+\end{enumerate}
+
+\subsubsection{Phase 1: Build System Migration}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item Migrate the build from autotools to Meson, structured for
+          \texttt{gtk-android-builder}.
+    \item Define the Android application target
+          (\texttt{android\_exe\_type: 'application'}).
+    \item Set up a reproducible cross-build pipeline (NDK toolchain, GTK4
+          sysroot, gtkmm4).
+\end{itemize}
+
+\subsubsection{Phase 2: UI Migration (gtkmm 3.24 \(\rightarrow\) gtkmm 4)}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item Port widgets and containers to their gtkmm4 equivalents
+          (\texttt{Gtk::ApplicationWindow}, \texttt{Gtk::Box},
+          \texttt{Gtk::Grid}, etc.).
+    \item Replace deprecated APIs (e.g.\ \texttt{Gtk::StockID},
+          \texttt{Gtk::UIManager}, \texttt{Gtk::Menu} where applicable) with
+          gtkmm4 equivalents.
+    \item Adapt to GTK4's new event/gesture model and layout system
+          (\texttt{Gtk::GestureClick}, \texttt{Gtk::Measure}).
+    \item Verify that gtkmm4 runs on the GTK4 Android backend; patch or
+          contribute adaptation code if needed.
+\end{itemize}
+
+\subsubsection{Phase 3: Audio Backend Rewrite}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item Abstract the audio output behind a small interface
+          (\texttt{AudioSink}).
+    \item Implement an Android backend using Oboe (preferred) or AAudio/OpenSL
+          ES.
+    \item Keep the existing synthesizer logic; only replace the output path.
+    \item Tune latency and buffer sizes for Android.
+\end{itemize}
+
+\subsubsection{Phase 4: Android Integration}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item Handle the Android lifecycle (pause/resume, background audio).
+    \item Request and handle permissions (audio, storage if needed).
+    \item Package assets and resources correctly in the APK.
+    \item Test on multiple Android versions and devices.
+\end{itemize}
+
+\subsubsection{Phase 5: Polish and Release}
+
+\begin{itemize}[leftmargin=1.5em]
+    \item Document known limitations (notably accessibility).
+    \item Set up CI for APK builds.
+    \item Prepare a release and gather user feedback.
+\end{itemize}
+
+\subsection{Fallback Option: Path Three (Native Android UI)}
+
+If Path Two proves infeasible---for example, if gtkmm4 cannot be made to run on
+the GTK4 Android backend within a reasonable effort, or if accessibility becomes
+a hard requirement---the fallback is to abandon GTK entirely:
+
+\begin{itemize}[leftmargin=1.5em]
+    \item Keep GMetronome's core logic (tempo calculation, accent patterns,
+          training functions, synthesizer) as portable C++ code.
+    \item Rewrite the UI layer with Android's native UI framework
+          (Java/Kotlin), calling into the C++ core via JNI.
+    \item Use Oboe for audio output.
+    \item This yields the best user experience, full accessibility support, and
+          the best system integration, at the cost of the largest amount of
+          work and the loss of the shared gtkmm UI codebase.
+\end{itemize}
+
+\section{Conclusion}
+
+Porting GMetronome to Android is not a weekend project. If the goal is simply
+to \emph{use} it on Android, the Termux solution (Path One) is the fastest. For
+a true Android application, the main plan is Path Two: migrate to GTK4 +
+gtkmm4, restructure the build with Meson and \texttt{gtk-android-builder},
+rewrite the audio backend, and integrate with the Android lifecycle. Path Three
+(native Android UI) is retained as a fallback should the GTK4/gtkmm4 Android
+backend prove unworkable or accessibility become mandatory.
+
+\end{document}
