@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+    <id>org.example.Gtkmm4Spike</id>
+    <metadata_license>CC0-1.0</metadata_license>
+    <project_license>MIT</project_license>
+    <name>Gtkmm4 Spike</name>
+    <summary>Minimal gtkmm4 Android test app</summary>
+    <description>
+        <p>A minimal gtkmm4 application to test whether gtkmm4 can run on Android.</p>
+    </description>
+    <launchable type="desktop-id">org.example.Gtkmm4Spike.desktop</launchable>
+    <provides>
+        <binary>gtkmm4-spike</binary>
+    </provides>
+    <releases>
+        <release version="0.1.0" date="2026-12-18"/>
+    </releases>
+</component>

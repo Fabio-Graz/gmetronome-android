@@ -56,11 +56,14 @@ conf = configuration_data()
 conf.set_quoted('PACKAGE', meson.project_name())
 conf.set_quoted('PACKAGE_NAME', 'GMetronome')
 conf.set_quoted('PACKAGE_VERSION', meson.project_version())
+conf.set_quoted('VERSION', meson.project_version())
 conf.set_quoted('PACKAGE_ID', package_id)
 conf.set_quoted('PACKAGE_ID_PATH', package_id_path)
 conf.set_quoted('GETTEXT_PACKAGE', 'gmetronome')
 conf.set_quoted('PGRM_LOCALEDIR',
   get_option('prefix') / get_option('datadir') / 'locale')
+conf.set_quoted('PACKAGE_URL', 'https://gitlab.gnome.org/dqpb/gmetronome')
+conf.set_quoted('PACKAGE_BUGREPORT', 'https://gitlab.gnome.org/dqpb/gmetronome/issues')
 
 if have_alsa
   conf.set('HAVE_ALSA', 1)
@@ -93,6 +96,9 @@ configure_file(output: 'config.h', configuration: conf)
 
 gschema_conf = configuration_data()
 gschema_conf.set('GSCHEMAXML_DEFAULT_AUDIO_BACKEND', '\'' + default_audio_backend + '\'')
+gschema_conf.set('GETTEXT_PACKAGE', 'gmetronome')
+gschema_conf.set('PACKAGE_ID', package_id)
+gschema_conf.set('PACKAGE_ID_PATH', package_id_path)
 if have_alsa
   gschema_conf.set('GSCHEMAXML_ALSA_BEGIN', '')
   gschema_conf.set('GSCHEMAXML_ALSA_END', '')

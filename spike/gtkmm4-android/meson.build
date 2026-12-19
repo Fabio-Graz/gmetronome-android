@@ -23,4 +23,9 @@ executable('gtkmm4-spike',
   gschema,
   dependencies: [gtkmm_dep, glib_dep, gio_dep],
   install: true,
+  android_exe_type: 'application',
+)
+
+install_data('org.example.Gtkmm4Spike.metainfo.xml',
+  install_dir: get_option('datadir') / 'metainfo',
 )

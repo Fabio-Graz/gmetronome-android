@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<app xmlns="https://sp1rit.arpa/pixiewood/" xmlns:xi="http://www.w3.org/2001/XInclude">
+    <metainfo vercalc="count">
+        <xi:include href="build://{arch}/org.example.Gtkmm4Spike.metainfo.xml" parse="xml"/>
+    </metainfo>
+    <style>
+        <theme name="gtk"/>
+        <icon type="generate">
+            <drawable target="foreground" scale=".5" type="svg" path="src://icon.svg"/>
+            <color target="background">#FFFFFF</color>
+        </icon>
+    </style>
+    <dependencies>
+        <glib>
+            <patch>hack</patch>
+        </glib>
+        <fontconfig/>
+        <gtk/>
+    </dependencies>
+    <build target="gtkmm4-spike">
+        <architectures>
+            <arch>aarch64</arch>
+            <arch>x86_64</arch>
+        </architectures>
+    </build>
+</app>
